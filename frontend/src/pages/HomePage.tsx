@@ -12,20 +12,20 @@ import {
 import { SPACE_TYPE_OPTIONS } from '../config/appConfig';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/apiClient';
-import { SpaceListing, SpaceType } from '../types/marketplace';
 import {
   EmptyState,
   LoadingSkeletonCards,
   SpaceCard
 } from '../components/SharedUI';
+import { DurationUnit, SpaceListing, SpaceType } from '../types/marketplace';
 
 export const HomePage: React.FC = () => {
   const { publicConfig, configError } = useAuth();
   const navigate = useNavigate();
 
-  const [locationKeyword, setLocationKeyword] = useState('');
+  const [locationQuery, setLocationQuery] = useState('');
   const [spaceType, setSpaceType] = useState<SpaceType | ''>('');
-  const [minSqFt, setMinSqFt] = useState('');
+  const [durationUnit, setDurationUnit] = useState<DurationUnit | ''>('');
 
   const [featuredSpaces, setFeaturedSpaces] = useState<SpaceListing[]>([]);
   const [loadingSpaces, setLoadingSpaces] = useState(true);
@@ -57,37 +57,30 @@ export const HomePage: React.FC = () => {
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const params = new URLSearchParams();
-    if (locationKeyword.trim()) params.set('q', locationKeyword.trim());
+    if (locationQuery.trim()) params.set('q', locationQuery.trim());
     if (spaceType) params.set('type', spaceType);
-    if (minSqFt) params.set('minSqFt', minSqFt);
+    if (durationUnit) params.set('duration', durationUnit);
     navigate(`/spaces?${params.toString()}`);
   };
 
   return (
     <div>
-      {configError && (
-        <div className="container" style={{ paddingTop: 16 }}>
-          <div className="alert alert-warning" style={{ marginBottom: 0 }}>
-            <span>{configError}</span>
-          </div>
-        </div>
-      )}
-
       {/* Hero Section */}
       <section className="hero">
         <div className="container hero-grid">
           <div>
             <span className="hero-eyebrow">
-              <ShieldCheck size={15} /> Verified Godowns, Garages &amp; Commercial Storage
+              <ShieldCheck size={15} /> Verified Storage &amp; Commercial Space Marketplace
             </span>
-            <h1>Turn Unused Commercial Space Into Flexible, On-Demand Storage</h1>
+            <h1>Turn Unused Space Into Storage. Book Flexible Capacity Near You.</h1>
             <p>
-              Discover nearby godowns, garages, shop storage areas, warehouses, and vacant
-              commercial units for temporary or recurring storage—without rigid multi-year leases.
+              Discover available godowns, garages, shop storage rooms, warehouses, and vacant
+              commercial spaces. Built for temporary overflow or recurring monthly storage—with
+              transparent pricing and verified coordination.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
               <Link to="/spaces" className="btn btn-secondary btn-lg">
-                Find Storage Space <ArrowRight size={17} />
+                Browse Available Spaces <ArrowRight size={17} />
               </Link>
               <Link
                 to="/list-space"
@@ -99,82 +92,79 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="hero-search-card">
-            <h2 style={{ margin: '0 0 14px', fontSize: '1.15rem' }}>
-              Search Available Storage
-            </h2>
-            <form onSubmit={handleHeroSearch}>
+          <form className="hero-search-card" onSubmit={handleHeroSearch}>
+            <h2 style={{ margin: '0 0 14px', fontSize: '1.15rem' }}>Find Storage Space</h2>
+            <div className="form-group">
+              <label className="form-label" htmlFor="hero-loc">
+                City or Neighbourhood
+              </label>
+              <input
+                id="hero-loc"
+                className="input"
+                placeholder="e.g. Industrial Estate, Okhla, Bhiwandi"
+                value={locationQuery}
+                onChange={(e) => setLocationQuery(e.target.value)}
+              />
+            </div>
+            <div className="grid-2" style={{ gap: 12 }}>
               <div className="form-group">
-                <label className="form-label" htmlFor="hero-location">
-                  City or Neighbourhood
+                <label className="form-label" htmlFor="hero-type">
+                  Space Type
                 </label>
-                <input
-                  id="hero-location"
-                  className="input"
-                  type="text"
-                  placeholder="e.g. Bhiwandi, Andheri, Industrial Area..."
-                  value={locationKeyword}
-                  onChange={(e) => setLocationKeyword(e.target.value)}
-                />
+                <select
+                  id="hero-type"
+                  className="select"
+                  value={spaceType}
+                  onChange={(e) => setSpaceType(e.target.value as SpaceType | '')}
+                >
+                  <option value="">All Space Types</option>
+                  {SPACE_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
               </div>
-
-              <div className="grid-2">
-                <div className="form-group">
-                  <label className="form-label" htmlFor="hero-type">
-                    Space Type
-                  </label>
-                  <select
-                    id="hero-type"
-                    className="select"
-                    value={spaceType}
-                    onChange={(e) => setSpaceType(e.target.value as SpaceType | '')}
-                  >
-                    <option value="">All Space Types</option>
-                    {SPACE_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label" htmlFor="hero-sqft">
-                    Min Area (sq ft)
-                  </label>
-                  <input
-                    id="hero-sqft"
-                    className="input"
-                    type="number"
-                    min="0"
-                    placeholder="e.g. 250"
-                    value={minSqFt}
-                    onChange={(e) => setMinSqFt(e.target.value)}
-                  />
-                </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="hero-dur">
+                  Rental Flexibility
+                </label>
+                <select
+                  id="hero-dur"
+                  className="select"
+                  value={durationUnit}
+                  onChange={(e) => setDurationUnit(e.target.value as DurationUnit | '')}
+                >
+                  <option value="">Any Duration</option>
+                  <option value="DAY">Daily (Temporary)</option>
+                  <option value="WEEK">Weekly</option>
+                  <option value="MONTH">Monthly (Recurring)</option>
+                </select>
               </div>
-
-              <button type="submit" className="btn btn-primary btn-block btn-lg">
-                <Search size={17} /> Search Available Spaces
-              </button>
-            </form>
-          </div>
+            </div>
+            <button type="submit" className="btn btn-primary btn-block btn-lg">
+              <Search size={17} /> Search Available Spaces
+            </button>
+          </form>
         </div>
       </section>
+
+      {configError && (
+        <div className="container" style={{ marginTop: 20 }}>
+          <div className="alert alert-warning">{configError}</div>
+        </div>
+      )}
 
       {/* Space Categories */}
       <section className="page-section">
         <div className="container">
           <div className="section-header">
             <div>
-              <h2 className="section-title">Storage Spaces Built for Every Need</h2>
+              <h2 className="section-title">Explore Storage Categories</h2>
               <p className="section-subtitle">
-                From household overflow in lockable garages to palletised wholesale inventory in godowns.
+                Choose the exact space format that fits your inventory, equipment, or household goods.
               </p>
             </div>
-            <Link to="/spaces" className="btn btn-outline btn-sm">
-              Explore All Listings
-            </Link>
           </div>
 
           <div className="grid-3">
@@ -183,7 +173,7 @@ export const HomePage: React.FC = () => {
                 key={cat.value}
                 to={`/spaces?type=${cat.value}`}
                 className="card card-hover"
-                style={{ color: 'inherit', textDecoration: 'none' }}
+                style={{ textDecoration: 'none', color: 'inherit' }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                   <Warehouse size={20} color="var(--brand-primary)" />
@@ -198,18 +188,18 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Featured Live Listings */}
-      <section className="page-section" style={{ background: 'var(--surface)', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
+      {/* Live Featured Spaces */}
+      <section className="page-section" style={{ background: 'var(--surface-muted)' }}>
         <div className="container">
           <div className="section-header">
             <div>
               <h2 className="section-title">Recently Approved Spaces</h2>
               <p className="section-subtitle">
-                Live verified listings published directly from property owners.
+                Live verified listings currently open for temporary or recurring bookings.
               </p>
             </div>
-            <Link to="/spaces" className="btn btn-primary btn-sm">
-              View All Spaces
+            <Link to="/spaces" className="btn btn-outline btn-sm">
+              View All Listings <ArrowRight size={15} />
             </Link>
           </div>
 
@@ -221,11 +211,11 @@ export const HomePage: React.FC = () => {
             </div>
           ) : featuredSpaces.length === 0 ? (
             <EmptyState
-              title="No Spaces Published Yet"
-              description="Approved godowns, garages, and commercial storage spaces will appear here automatically as property owners list them."
+              title="No Approved Spaces Listed Yet"
+              description="Property owners can register and submit idle godowns, garages, or warehouses for admin verification to appear here."
               action={
                 <Link to="/list-space" className="btn btn-primary">
-                  Be the First to List a Space
+                  List the First Space
                 </Link>
               }
             />
@@ -243,121 +233,140 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* How It Works & Safeguards */}
+      {/* How It Works */}
       <section className="page-section">
         <div className="container">
           <div className="section-header">
             <div>
               <h2 className="section-title">How Unused Space Marketplace Works</h2>
               <p className="section-subtitle">
-                Automated matching, transparent pricing, and verified settlement coordination.
+                Automated availability checks, transparent commission-only revenue, and structured handoffs.
               </p>
             </div>
           </div>
 
+          <div className="grid-2">
+            <div className="card">
+              <h3 style={{ marginTop: 0, color: 'var(--brand-primary)' }}>For Renters &amp; Businesses</h3>
+              <ol style={{ paddingLeft: 18, margin: 0, display: 'grid', gap: 10 }}>
+                <li>
+                  <strong>Search &amp; Calculate:</strong> Filter by city, square footage, and amenities with
+                  instant fee previews.
+                </li>
+                <li>
+                  <strong>Inspect or Request Booking:</strong> Schedule a calendar-synced inspection or
+                  submit your dates directly.
+                </li>
+                <li>
+                  <strong>Pay &amp; Move In:</strong> Once host approves, submit payment proof for admin
+                  verification and receive full address &amp; move-in confirmation.
+                </li>
+              </ol>
+            </div>
+
+            <div className="card">
+              <h3 style={{ marginTop: 0, color: 'var(--brand-accent)' }}>For Property Owners (Hosts)</h3>
+              <ol style={{ paddingLeft: 18, margin: 0, display: 'grid', gap: 10 }}>
+                <li>
+                  <strong>List Unused Space:</strong> Upload photos, ownership proof, dimensions, and
+                  daily/weekly/monthly rates—free to list.
+                </li>
+                <li>
+                  <strong>Approve Requests:</strong> Review renter storage purpose and approve or
+                  decline with zero double-booking risk.
+                </li>
+                <li>
+                  <strong>Earn Net Payouts:</strong> Only {publicConfig.hostCommissionPct}% platform
+                  commission on confirmed rentals; track settlements in your dashboard.
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Trust & Safeguards */}
+      <section className="page-section" style={{ background: 'var(--surface-muted)' }}>
+        <div className="container">
+          <h2 className="section-title" style={{ marginBottom: 20 }}>
+            Built-In Marketplace Safeguards
+          </h2>
           <div className="grid-3">
             <div className="card">
-              <Search size={24} color="var(--brand-primary)" />
-              <h3 style={{ marginTop: 12 }}>1. Discover &amp; Estimate</h3>
-              <p className="text-muted text-small">
-                Filter spaces by area, square footage, access hours, and daily/weekly/monthly rates
-                with instant, transparent fee calculation.
+              <ShieldCheck size={24} color="var(--brand-primary)" />
+              <h3 style={{ margin: '10px 0 6px', fontSize: '1.05rem' }}>Verified Listings &amp; KYC</h3>
+              <p className="text-muted text-small" style={{ margin: 0 }}>
+                Every space listing and owner KYC document goes through admin verification before
+                appearing in public search.
               </p>
             </div>
             <div className="card">
-              <CalendarCheck size={24} color="var(--brand-accent)" />
-              <h3 style={{ marginTop: 12 }}>2. Inspect &amp; Book</h3>
-              <p className="text-muted text-small">
-                Request a site inspection (synced automatically to Google Calendar) or submit a
-                temporary or recurring booking directly to the host.
+              <Lock size={24} color="var(--brand-accent)" />
+              <h3 style={{ margin: '10px 0 6px', fontSize: '1.05rem' }}>Address &amp; Payment Protection</h3>
+              <p className="text-muted text-small" style={{ margin: 0 }}>
+                Exact street addresses and phone numbers stay masked until host approval, and every
+                settlement is audit-logged.
               </p>
             </div>
             <div className="card">
-              <Lock size={24} color="var(--brand-primary)" />
-              <h3 style={{ marginTop: 12 }}>3. Verify &amp; Store Safely</h3>
-              <p className="text-muted text-small">
-                Full street address is shared only after host approval. Admin verifies payment
-                references before confirming move-in and recording host payouts.
+              <CalendarCheck size={24} color="var(--brand-primary)" />
+              <h3 style={{ margin: '10px 0 6px', fontSize: '1.05rem' }}>Automated Reminders</h3>
+              <p className="text-muted text-small" style={{ margin: 0 }}>
+                Google Calendar invites for inspections and move-ins, plus automated 7-day and 2-day
+                renewal reminders.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Trust & Transparency */}
-      <section className="page-section-sm">
-        <div className="container">
-          <div className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: '#bfdbfe' }}>
-            <div className="grid-2" style={{ alignItems: 'center' }}>
-              <div>
-                <h2 style={{ marginTop: 0 }}>Zero Hidden Fees. Commission Only on Completed Rentals.</h2>
-                <p className="text-muted">
-                  Listing your godown, garage, or vacant shop storage is completely free. The
-                  marketplace charges a transparent {publicConfig.hostCommissionPct}% host commission
-                  and {publicConfig.renterServiceFeePct}% renter service fee only on verified
-                  bookings.
-                </p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 12 }}>
-                  <span className="text-small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <CheckCircle2 size={16} color="var(--success)" /> KYC &amp; Ownership Review
-                  </span>
-                  <span className="text-small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <CheckCircle2 size={16} color="var(--success)" /> Audit-Logged Settlements
-                  </span>
-                  <span className="text-small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <CheckCircle2 size={16} color="var(--success)" /> Automated Renewal Reminders
-                  </span>
-                </div>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-                <Link to="/pricing" className="btn btn-outline">
-                  Calculate Commission
-                </Link>
-                <Link to="/register" className="btn btn-primary">
-                  Create Free Account
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Genuine Reviews Notice & FAQs */}
+      {/* FAQs & Verified Reviews Disclosure */}
       <section className="page-section">
         <div className="container grid-2">
-          <div className="card">
-            <h3 style={{ marginTop: 0 }}>Verified Customer Reviews</h3>
-            <p className="text-muted text-small">
-              To maintain marketplace integrity, only renters who have completed a verified booking
-              can publish a rating and review on that space listing. No unverified or promotional
-              testimonials are displayed.
-            </p>
-            <Link to="/spaces" className="btn btn-outline btn-sm">
-              Browse Verified Spaces
-            </Link>
+          <div>
+            <h2 className="section-title" style={{ marginBottom: 14 }}>
+              Frequently Asked Questions
+            </h2>
+            <div style={{ display: 'grid', gap: 12 }}>
+              <div className="card">
+                <strong>Does it cost anything to list an unused godown or garage?</strong>
+                <p className="text-muted text-small" style={{ margin: '6px 0 0' }}>
+                  No. Listing is free. A deterministic {publicConfig.hostCommissionPct}% commission
+                  applies only when a rental booking is confirmed and settled.
+                </p>
+              </div>
+              <div className="card">
+                <strong>Can I rent for just a few days or recurring months?</strong>
+                <p className="text-muted text-small" style={{ margin: '6px 0 0' }}>
+                  Yes. Hosts can enable daily, weekly, and monthly tiers, and active renters can
+                  extend recurring bookings directly from their dashboard.
+                </p>
+              </div>
+              <div className="card">
+                <strong>How are customer reviews verified?</strong>
+                <p className="text-muted text-small" style={{ margin: '6px 0 0' }}>
+                  Reviews can only be submitted by renters with a Completed booking on that exact
+                  space—we never publish unverified or placeholder testimonials.
+                </p>
+              </div>
+            </div>
           </div>
 
-          <div className="card">
-            <h3 style={{ marginTop: 0 }}>Quick FAQs</h3>
-            <p className="text-small" style={{ marginBottom: 8 }}>
-              <strong>Can I book for just a few days or recurring months?</strong>
-              <br />
-              <span className="text-muted">
-                Yes. Hosts set daily, weekly, and monthly rates, and you can extend recurring
-                bookings directly from your dashboard.
-              </span>
+          <div className="card" style={{ background: 'var(--brand-primary-soft)', borderColor: '#bfdbfe' }}>
+            <CheckCircle2 size={28} color="var(--brand-primary)" />
+            <h2 style={{ margin: '12px 0 8px' }}>Have Vacant Commercial or Storage Space?</h2>
+            <p className="text-muted">
+              Register as a Space Host in minutes, set your own availability blackouts and pricing,
+              and monetise idle square footage with transparent commission terms.
             </p>
-            <p className="text-small" style={{ marginBottom: 12 }}>
-              <strong>When is the exact street address shared?</strong>
-              <br />
-              <span className="text-muted">
-                Neighbourhood and city are public; the exact address and phone contact unlock only
-                after the host approves your request.
-              </span>
-            </p>
-            <Link to="/support" className="btn btn-outline btn-sm">
-              More FAQs &amp; Support
-            </Link>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 18 }}>
+              <Link to="/register?role=HOST" className="btn btn-primary">
+                Register as Host
+              </Link>
+              <Link to="/pricing" className="btn btn-outline">
+                Calculate Host Earnings
+              </Link>
+            </div>
           </div>
         </div>
       </section>
