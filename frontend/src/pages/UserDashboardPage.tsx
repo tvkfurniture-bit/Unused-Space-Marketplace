@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarOff,
   Check,
+  Edit2,
   PlusCircle,
   Share2,
   ShieldCheck,
@@ -39,17 +40,29 @@ import {
 } from '../types/marketplace';
 
 type DashTab = 'OVERVIEW' | 'BOOKINGS' | 'SPACES' | 'REFERRALS' | 'NOTIFICATIONS' | 'PROFILE';
+const VALID_TABS: DashTab[] = [
+  'OVERVIEW',
+  'BOOKINGS',
+  'SPACES',
+  'REFERRALS',
+  'NOTIFICATIONS',
+  'PROFILE'
+];
 
 export const UserDashboardPage: React.FC = () => {
   const { user, isHost, publicConfig, refreshProfile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = (searchParams.get('tab')?.toUpperCase() as DashTab) || 'OVERVIEW';
 
-  const [tab, setTab] = useState<DashTab>(
-    ['OVERVIEW', 'BOOKINGS', 'SPACES', 'REFERRALS', 'NOTIFICATIONS', 'PROFILE'].includes(initialTab)
-      ? initialTab
-      : 'OVERVIEW'
-  );
+  const resolveTabParam = useCallback((): DashTab => {
+    const raw = (searchParams.get('tab') || 'OVERVIEW').toUpperCase() as DashTab;
+    return VALID_TABS.includes(raw) ? raw : 'OVERVIEW';
+  }, [searchParams]);
+
+  const [tab, setTab] = useState<DashTab>(resolveTabParam);
+
+  useEffect(() => {
+    setTab(resolveTabParam());
+  }, [resolveTabParam]);
 
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [mySpaces, setMySpaces] = useState<SpaceListing[]>([]);
@@ -62,17 +75,14 @@ export const UserDashboardPage: React.FC = () => {
   const [bannerError, setBannerError] = useState('');
   const [bannerSuccess, setBannerSuccess] = useState('');
 
-  // Payment proof form state
   const [payBookingId, setPayBookingId] = useState('');
   const [payRef, setPayRef] = useState('');
   const [payProofId, setPayProofId] = useState('');
 
-  // Review modal state
   const [reviewBookingId, setReviewBookingId] = useState('');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
 
-  // Confirm modal
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
     title: string;
@@ -102,6 +112,19 @@ export const UserDashboardPage: React.FC = () => {
   const [spPhotos, setSpPhotos] = useState<Array<{ driveFileId: string; thumbnailUrl: string }>>([]);
   const [spOwnershipId, setSpOwnershipId] = useState('');
   const [aiEnhanceBusy, setAiEnhanceBusy] = useState(false);
+
+  // Edit Space form state
+  const [editSpace, setEditSpace] = useState<{
+    spaceId: string;
+    title: string;
+    description: string;
+    pricePerDay: number;
+    pricePerWeek: number;
+    pricePerMonth: number;
+    securityDeposit: number;
+    accessHours: string;
+    amenities: string[];
+  } | null>(null);
 
   // Blackout form state
   const [blkSpaceId, setBlkSpaceId] = useState('');
@@ -313,6 +336,23 @@ export const UserDashboardPage: React.FC = () => {
       await loadAll();
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Could not create listing.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSaveEditSpace = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editSpace) return;
+    setActionBusy(true);
+    setBannerError('');
+    try {
+      await api.host.updateSpace(editSpace);
+      setBannerSuccess(`Updated space ${editSpace.spaceId}.`);
+      setEditSpace(null);
+      await loadAll();
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Could not update space.');
     } finally {
       setActionBusy(false);
     }
@@ -1078,6 +1118,142 @@ export const UserDashboardPage: React.FC = () => {
                     </form>
                   )}
 
+                  {editSpace && (
+                    <form className="card" onSubmit={handleSaveEditSpace} style={{ borderColor: 'var(--brand-primary)' }}>
+                      <h3 style={{ marginTop: 0 }}>Edit Space: {editSpace.spaceId}</h3>
+                      <div className="form-group">
+                        <label className="form-label" htmlFor="ed-title">
+                          Title
+                        </label>
+                        <input
+                          id="ed-title"
+                          className="input"
+                          required
+                          minLength={5}
+                          value={editSpace.title}
+                          onChange={(e) =>
+                            setEditSpace((prev) => (prev ? { ...prev, title: e.target.value } : null))
+                          }
+                        />
+                      </div>
+                      <div className="grid-4" style={{ gap: 12 }}>
+                        <div className="form-group">
+                          <label className="form-label" htmlFor="ed-pm">
+                            Monthly Rate
+                          </label>
+                          <input
+                            id="ed-pm"
+                            type="number"
+                            min={100}
+                            className="input"
+                            required
+                            value={editSpace.pricePerMonth}
+                            onChange={(e) =>
+                              setEditSpace((prev) =>
+                                prev ? { ...prev, pricePerMonth: Number(e.target.value) } : null
+                              )
+                            }
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label" htmlFor="ed-pw">
+                            Weekly Rate
+                          </label>
+                          <input
+                            id="ed-pw"
+                            type="number"
+                            min={0}
+                            className="input"
+                            value={editSpace.pricePerWeek}
+                            onChange={(e) =>
+                              setEditSpace((prev) =>
+                                prev ? { ...prev, pricePerWeek: Number(e.target.value) } : null
+                              )
+                            }
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label" htmlFor="ed-pd">
+                            Daily Rate
+                          </label>
+                          <input
+                            id="ed-pd"
+                            type="number"
+                            min={0}
+                            className="input"
+                            value={editSpace.pricePerDay}
+                            onChange={(e) =>
+                              setEditSpace((prev) =>
+                                prev ? { ...prev, pricePerDay: Number(e.target.value) } : null
+                              )
+                            }
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label" htmlFor="ed-dep">
+                            Security Deposit
+                          </label>
+                          <input
+                            id="ed-dep"
+                            type="number"
+                            min={0}
+                            className="input"
+                            value={editSpace.securityDeposit}
+                            onChange={(e) =>
+                              setEditSpace((prev) =>
+                                prev ? { ...prev, securityDeposit: Number(e.target.value) } : null
+                              )
+                            }
+                          />
+                        </div>
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label" htmlFor="ed-hrs">
+                          Access Hours
+                        </label>
+                        <input
+                          id="ed-hrs"
+                          className="input"
+                          value={editSpace.accessHours}
+                          onChange={(e) =>
+                            setEditSpace((prev) =>
+                              prev ? { ...prev, accessHours: e.target.value } : null
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label" htmlFor="ed-desc">
+                          Description
+                        </label>
+                        <textarea
+                          id="ed-desc"
+                          className="textarea"
+                          required
+                          minLength={20}
+                          value={editSpace.description}
+                          onChange={(e) =>
+                            setEditSpace((prev) =>
+                              prev ? { ...prev, description: e.target.value } : null
+                            )
+                          }
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: 10 }}>
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={actionBusy}>
+                          Save Changes
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => setEditSpace(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
                   {mySpaces.length === 0 ? (
                     <EmptyState
                       title="No Spaces Listed Yet"
@@ -1103,7 +1279,26 @@ export const UserDashboardPage: React.FC = () => {
                               </div>
                             </div>
 
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() =>
+                                  setEditSpace({
+                                    spaceId: sp.spaceId,
+                                    title: sp.title,
+                                    description: sp.description,
+                                    pricePerDay: sp.pricePerDay,
+                                    pricePerWeek: sp.pricePerWeek,
+                                    pricePerMonth: sp.pricePerMonth,
+                                    securityDeposit: sp.securityDeposit,
+                                    accessHours: sp.accessHours,
+                                    amenities: sp.amenities
+                                  })
+                                }
+                              >
+                                <Edit2 size={14} /> Edit
+                              </button>
                               <button
                                 type="button"
                                 className="btn btn-outline btn-sm"
