@@ -16,6 +16,7 @@ import { ConfirmModal, StatusBadge } from '../components/SharedUI';
 import {
   AdminDashboardPayload,
   TicketStatus,
+  TransactionRecord,
   UserRole
 } from '../types/marketplace';
 
@@ -39,14 +40,12 @@ export const AdminDashboardPage: React.FC = () => {
   const [success, setSuccess] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Private Drive file preview modal
   const [docPreview, setDocPreview] = useState<{
     fileName: string;
     mimeType: string;
     dataUri: string;
   } | null>(null);
 
-  // Confirm modal
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
     title: string;
@@ -55,22 +54,17 @@ export const AdminDashboardPage: React.FC = () => {
     onConfirm: () => Promise<void>;
   } | null>(null);
 
-  // Payout reference input per transaction
   const [payoutRefs, setPayoutRefs] = useState<Record<string, string>>({});
-
-  // Ticket edit state
   const [ticketNotes, setTicketNotes] = useState<Record<string, string>>({});
   const [ticketStatuses, setTicketStatuses] = useState<Record<string, TicketStatus>>({});
   const [triagePreview, setTriagePreview] = useState<string>('');
 
-  // AI Ops Digest
   const [aiDigest, setAiDigest] = useState<{
     aiPowered: boolean;
     summary: string;
     recommendations: string[];
   } | null>(null);
 
-  // Financial Reports
   const [fromDate, setFromDate] = useState('2025-01-01');
   const [toDate, setToDate] = useState(new Date().toISOString().substring(0, 10));
   const [reportData, setReportData] = useState<{
@@ -81,10 +75,10 @@ export const AdminDashboardPage: React.FC = () => {
       totalHostPayouts: number;
       totalSettledPayouts: number;
     };
+    transactions: TransactionRecord[];
     csvExport: string;
   } | null>(null);
 
-  // Settings Form
   const [settingsForm, setSettingsForm] = useState<Record<string, string>>({
     CURRENCY_CODE: publicConfig.currencyCode,
     CURRENCY_SYMBOL: publicConfig.currencySymbol,
@@ -100,6 +94,25 @@ export const AdminDashboardPage: React.FC = () => {
     SOCIAL_FACEBOOK: publicConfig.socialLinks.facebook,
     MAINTENANCE_MODE: String(publicConfig.maintenanceMode)
   });
+
+  // Keep settingsForm synchronised with live SystemSettings whenever publicConfig refreshes
+  useEffect(() => {
+    setSettingsForm({
+      CURRENCY_CODE: publicConfig.currencyCode,
+      CURRENCY_SYMBOL: publicConfig.currencySymbol,
+      HOST_COMMISSION_PCT: String(publicConfig.hostCommissionPct),
+      RENTER_SERVICE_FEE_PCT: String(publicConfig.renterServiceFeePct),
+      REFERRAL_REWARD_AMOUNT: String(publicConfig.referralRewardAmount),
+      SUPPORT_EMAIL: publicConfig.supportEmail,
+      PAYMENT_INSTRUCTIONS: publicConfig.paymentInstructions,
+      TAX_NOTE: publicConfig.taxNote,
+      SOCIAL_LINKEDIN: publicConfig.socialLinks.linkedin,
+      SOCIAL_X: publicConfig.socialLinks.x,
+      SOCIAL_INSTAGRAM: publicConfig.socialLinks.instagram,
+      SOCIAL_FACEBOOK: publicConfig.socialLinks.facebook,
+      MAINTENANCE_MODE: String(publicConfig.maintenanceMode)
+    });
+  }, [publicConfig]);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -140,7 +153,11 @@ export const AdminDashboardPage: React.FC = () => {
     setError('');
     try {
       const res = await api.admin.getReports(fromDate, toDate);
-      setReportData({ summary: res.summary, csvExport: res.csvExport });
+      setReportData({
+        summary: res.summary,
+        transactions: res.transactions,
+        csvExport: res.csvExport
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not generate report.');
     } finally {
@@ -519,6 +536,29 @@ export const AdminDashboardPage: React.FC = () => {
                                     Mark Completed
                                   </button>
                                 )}
+                                {['INSPECTION_PENDING', 'PENDING_HOST', 'APPROVED_AWAITING_PAYMENT', 'PAYMENT_SUBMITTED', 'CONFIRMED_ACTIVE'].includes(
+                                  b.status
+                                ) && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline btn-sm"
+                                    onClick={() =>
+                                      setConfirmState({
+                                        open: true,
+                                        title: 'Admin Cancel Booking?',
+                                        message: `Cancel ${b.bookingId} and notify both parties?`,
+                                        danger: true,
+                                        onConfirm: async () => {
+                                          await api.bookings.cancel(b.bookingId);
+                                          setSuccess(`Booking ${b.bookingId} cancelled by Admin.`);
+                                          await loadDashboard();
+                                        }
+                                      })
+                                    }
+                                  >
+                                    Cancel
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>
@@ -620,7 +660,7 @@ export const AdminDashboardPage: React.FC = () => {
                   <tr>
                     <th>User</th>
                     <th>Role</th>
-                    <th>KYC</th>
+                    <th>Email &amp; KYC</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -660,7 +700,25 @@ export const AdminDashboardPage: React.FC = () => {
                         )}
                       </td>
                       <td>
-                        <StatusBadge status={u.kycStatus} />
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <StatusBadge status={u.kycStatus} />
+                          {!u.emailVerified && isSuperAdmin && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={async () => {
+                                await api.admin.updateUser({
+                                  userId: u.userId,
+                                  emailVerified: true
+                                });
+                                setSuccess(`Manually verified email for ${u.email}`);
+                                await loadDashboard();
+                              }}
+                            >
+                              Verify Email
+                            </button>
+                          )}
+                        </div>
                         {u.kycDocDriveId && (
                           <div style={{ marginTop: 6, display: 'flex', gap: 6 }}>
                             <button
@@ -679,7 +737,7 @@ export const AdminDashboardPage: React.FC = () => {
                                   await loadDashboard();
                                 }}
                               >
-                                Verify
+                                Verify KYC
                               </button>
                             )}
                           </div>
@@ -880,28 +938,65 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
 
                 {reportData && (
-                  <div className="kpi-grid" style={{ marginTop: 20, marginBottom: 0 }}>
-                    <div className="kpi-card">
-                      <div className="kpi-label">Transactions</div>
-                      <div className="kpi-value">{reportData.summary.transactionCount}</div>
-                    </div>
-                    <div className="kpi-card">
-                      <div className="kpi-label">Gross Volume</div>
-                      <div className="kpi-value">{formatCurrency(reportData.summary.totalGross, sym)}</div>
-                    </div>
-                    <div className="kpi-card">
-                      <div className="kpi-label">Platform Commission</div>
-                      <div className="kpi-value">
-                        {formatCurrency(reportData.summary.totalCommission, sym)}
+                  <>
+                    <div className="kpi-grid" style={{ marginTop: 20 }}>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Transactions</div>
+                        <div className="kpi-value">{reportData.summary.transactionCount}</div>
+                      </div>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Gross Volume</div>
+                        <div className="kpi-value">{formatCurrency(reportData.summary.totalGross, sym)}</div>
+                      </div>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Platform Commission</div>
+                        <div className="kpi-value">
+                          {formatCurrency(reportData.summary.totalCommission, sym)}
+                        </div>
+                      </div>
+                      <div className="kpi-card">
+                        <div className="kpi-label">Settled Host Payouts</div>
+                        <div className="kpi-value">
+                          {formatCurrency(reportData.summary.totalSettledPayouts, sym)}
+                        </div>
                       </div>
                     </div>
-                    <div className="kpi-card">
-                      <div className="kpi-label">Settled Host Payouts</div>
-                      <div className="kpi-value">
-                        {formatCurrency(reportData.summary.totalSettledPayouts, sym)}
+
+                    {reportData.transactions.length > 0 && (
+                      <div className="table-wrap">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>Txn ID</th>
+                              <th>Booking</th>
+                              <th>Gross</th>
+                              <th>Commission</th>
+                              <th>Host Payout</th>
+                              <th>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {reportData.transactions.map((t) => (
+                              <tr key={t.txnId}>
+                                <td>{t.txnId}</td>
+                                <td>{t.bookingId}</td>
+                                <td className="tabular">{formatCurrency(t.grossAmount, sym)}</td>
+                                <td className="tabular">
+                                  {formatCurrency(t.platformCommission, sym)}
+                                </td>
+                                <td className="tabular">
+                                  {formatCurrency(t.hostPayoutAmount, sym)}
+                                </td>
+                                <td>
+                                  <StatusBadge status={t.hostPayoutStatus} />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
-                    </div>
-                  </div>
+                    )}
+                  </>
                 )}
               </div>
             </div>
