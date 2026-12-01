@@ -18,7 +18,11 @@ import {
 } from '../config/appConfig';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/apiClient';
-import { PriceCalculatorWidget, ShareButtons } from '../components/SharedUI';
+import {
+  PriceCalculatorWidget,
+  ShareButtons,
+  SpaceCard
+} from '../components/SharedUI';
 import { BookingType, DurationUnit, SpaceListing } from '../types/marketplace';
 
 function defaultStartDate(): string {
@@ -32,6 +36,7 @@ export const SpaceDetailPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [space, setSpace] = useState<SpaceListing | null>(null);
+  const [relatedSpaces, setRelatedSpaces] = useState<SpaceListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
@@ -55,15 +60,31 @@ export const SpaceDetailPage: React.FC = () => {
       if (!spaceId) return;
       setLoading(true);
       setError('');
+      setCreatedBookingId('');
+      setBookingError('');
       try {
         const res = await api.public.getSpaceDetails(spaceId);
-        if (active) {
-          setSpace(res);
-          setActivePhotoIdx(0);
-          // Pick best default unit enabled for this space
-          if (res.pricePerMonth > 0) setDurationUnit('MONTH');
-          else if (res.pricePerWeek > 0) setDurationUnit('WEEK');
-          else if (res.pricePerDay > 0) setDurationUnit('DAY');
+        if (!active) return;
+        setSpace(res);
+        setActivePhotoIdx(0);
+        if (res.pricePerMonth > 0) setDurationUnit('MONTH');
+        else if (res.pricePerWeek > 0) setDurationUnit('WEEK');
+        else if (res.pricePerDay > 0) setDurationUnit('DAY');
+
+        // Load related approved spaces of the same category
+        try {
+          const rel = await api.public.searchSpaces({
+            spaceType: res.spaceType,
+            page: 1,
+            pageSize: 4
+          });
+          if (active) {
+            setRelatedSpaces(
+              rel.items.filter((item) => item.spaceId !== res.spaceId).slice(0, 3)
+            );
+          }
+        } catch {
+          if (active) setRelatedSpaces([]);
         }
       } catch (err) {
         if (active) {
@@ -142,11 +163,11 @@ export const SpaceDetailPage: React.FC = () => {
         </Link>
       </div>
 
-      <div className="grid-2" style={{ gridTemplateColumns: '1.35fr 1fr', alignItems: 'start' }}>
+      <div className="grid-2" style={{ alignItems: 'start' }}>
         {/* Left Column: Gallery, Specs, Reviews */}
         <div style={{ display: 'grid', gap: 20 }}>
           <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-            <div style={{ height: 340, background: 'var(--surface-muted)', position: 'relative' }}>
+            <div style={{ height: 320, background: 'var(--surface-muted)', position: 'relative' }}>
               {activePhoto ? (
                 <img
                   src={activePhoto}
@@ -171,7 +192,10 @@ export const SpaceDetailPage: React.FC = () => {
                     onClick={() => setActivePhotoIdx(idx)}
                     style={{
                       padding: 0,
-                      border: idx === activePhotoIdx ? '2px solid var(--brand-primary)' : '1px solid var(--border)',
+                      border:
+                        idx === activePhotoIdx
+                          ? '2px solid var(--brand-primary)'
+                          : '1px solid var(--border)',
                       borderRadius: 6,
                       overflow: 'hidden',
                       width: 72,
@@ -194,7 +218,7 @@ export const SpaceDetailPage: React.FC = () => {
           <div className="card">
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 }}>
               <div>
-                <h1 style={{ margin: '0 0 6px', fontSize: '1.55rem' }}>{space.title}</h1>
+                <h1 style={{ margin: '0 0 6px', fontSize: '1.5rem' }}>{space.title}</h1>
                 <div className="text-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <MapPin size={16} />
                   <span>{space.fullAddress}</span>
@@ -311,7 +335,7 @@ export const SpaceDetailPage: React.FC = () => {
         </div>
 
         {/* Right Column: Pricing Calculator & Booking Form */}
-        <aside className="card" style={{ position: 'sticky', top: 82 }}>
+        <aside className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12 }}>
             <div>
               <span style={{ fontSize: '1.4rem', fontWeight: 700 }} className="tabular">
@@ -510,6 +534,24 @@ export const SpaceDetailPage: React.FC = () => {
           )}
         </aside>
       </div>
+
+      {/* Related Offerings */}
+      {relatedSpaces.length > 0 && (
+        <section style={{ marginTop: 42 }}>
+          <h2 className="section-title" style={{ marginBottom: 16 }}>
+            Similar {SPACE_TYPE_LABELS[space.spaceType]} Spaces
+          </h2>
+          <div className="grid-3">
+            {relatedSpaces.map((rel) => (
+              <SpaceCard
+                key={rel.spaceId}
+                space={rel}
+                currencySymbol={publicConfig.currencySymbol}
+              />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };
